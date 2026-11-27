@@ -69,8 +69,12 @@ export default function ProductCard({ product, index = 0, onCompare, allProducts
     { name: 'Vijay Sales', price: `₹${Math.floor(priceNum * 0.995).toLocaleString('en-IN')}`, icon: '⚡', link: getStoreProductUrl(product, 'Vijay Sales') },
   ];
 
-  // Best store calculation
-  const bestStore = stores[0] || { name: 'Amazon India', link: getAmazonProductUrl(product) };
+  // Best store calculation: prefer stores with verified direct product links (e.g. Flipkart /p/itm or Amazon /dp/)
+  const bestStore =
+    stores.find((s) => isDirectProductUrl(s.link)) ||
+    stores.find((s) => /flipkart|amazon/i.test(s.name)) ||
+    stores[0] ||
+    { name: 'Amazon India', link: getAmazonProductUrl(product) };
 
   // Bank offers
   const offers = product.offers || [

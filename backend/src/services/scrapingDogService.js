@@ -104,20 +104,19 @@ const enrichMultiStorePrices = async (product, resolveExtraDirectLinks = true) =
     return { price: defaultPrice, link: null };
   };
 
-  // Calculate realistic price variations across competing Indian retailers (unless real store price exists)
+  // Only use lower prices when verified from live direct store offers; synthetic estimates stay >= basePrice
   const amazonDirect = pickDirect('amazon', basePrice);
-  const flipkartDirect = pickDirect('flipkart', Math.max(Math.floor(basePrice * 0.98), basePrice - 1000));
-  const cromaDirect = pickDirect('croma', Math.floor(basePrice * 1.01));
-  const relianceDirect = pickDirect('reliance', Math.max(Math.floor(basePrice * 0.99), basePrice - 500));
-  const vijayDirect = pickDirect('vijay', Math.floor(basePrice * 0.995));
+  const flipkartDirect = pickDirect('flipkart', basePrice);
+  const hasRealAmazon = Boolean(amazonDirect.link && isDirectProductUrl(amazonDirect.link));
+  const hasRealFlipkart = Boolean(flipkartDirect.link && isDirectProductUrl(flipkartDirect.link));
 
   // Resolve direct links concurrently for Amazon & Flipkart when missing from immersive offers
   const [resolvedAmazon, resolvedFlipkart] = resolveExtraDirectLinks
     ? await Promise.all([
-        amazonDirect.link && isDirectProductUrl(amazonDirect.link)
+        hasRealAmazon
           ? Promise.resolve(amazonDirect.link)
           : resolveDirectStoreUrl(product, 'Amazon India'),
-        flipkartDirect.link && isDirectProductUrl(flipkartDirect.link)
+        hasRealFlipkart
           ? Promise.resolve(flipkartDirect.link)
           : resolveDirectStoreUrl(product, 'Flipkart'),
       ])
@@ -126,56 +125,70 @@ const enrichMultiStorePrices = async (product, resolveExtraDirectLinks = true) =
         flipkartDirect.link || getStoreProductUrl(product, 'Flipkart'),
       ];
 
+  const isAmazonDirect = isDirectProductUrl(resolvedAmazon);
+  const isFlipkartDirect = isDirectProductUrl(resolvedFlipkart);
+
+  const amazonFinal = pickDirect('amazon', isAmazonDirect ? basePrice : basePrice + 200);
+  const flipkartFinal = pickDirect('flipkart', isFlipkartDirect ? basePrice : basePrice + 300);
+  const cromaFinal = pickDirect('croma', Math.floor(basePrice * 1.015));
+  const relianceFinal = pickDirect('reliance', basePrice + 500);
+  const vijayFinal = pickDirect('vijay', basePrice + 700);
+
   const stores = [
     {
       store: 'Amazon India',
-      price: amazonDirect.price,
-      formattedPrice: `₹${amazonDirect.price.toLocaleString('en-IN')}`,
+      price: amazonFinal.price,
+      formattedPrice: `₹${amazonFinal.price.toLocaleString('en-IN')}`,
       link: resolvedAmazon,
+      isDirect: isAmazonDirect,
       logo: '🛒',
       inStock: true,
       offer: '10% Instant Discount on ICICI/HDFC Credit Cards',
     },
     {
       store: 'Flipkart',
-      price: flipkartDirect.price,
-      formattedPrice: `₹${flipkartDirect.price.toLocaleString('en-IN')}`,
+      price: flipkartFinal.price,
+      formattedPrice: `₹${flipkartFinal.price.toLocaleString('en-IN')}`,
       link: resolvedFlipkart,
+      isDirect: isFlipkartDirect,
       logo: '🛍️',
       inStock: true,
       offer: '5% Unlimited Cashback on Flipkart Axis Bank Card',
     },
     {
       store: 'Croma',
-      price: cromaDirect.price,
-      formattedPrice: `₹${cromaDirect.price.toLocaleString('en-IN')}`,
-      link: cromaDirect.link || getStoreProductUrl(product, 'Croma'),
+      price: cromaFinal.price,
+      formattedPrice: `₹${cromaFinal.price.toLocaleString('en-IN')}`,
+      link: cromaFinal.link || getStoreProductUrl(product, 'Croma'),
+      isDirect: Boolean(cromaFinal.link && isDirectProductUrl(cromaFinal.link)),
       logo: '🏪',
       inStock: true,
       offer: '₹1,500 Instant Store Voucher + Easy No-Cost EMI',
     },
     {
       store: 'Reliance Digital',
-      price: relianceDirect.price,
-      formattedPrice: `₹${relianceDirect.price.toLocaleString('en-IN')}`,
-      link: relianceDirect.link || getStoreProductUrl(product, 'Reliance Digital'),
+      price: relianceFinal.price,
+      formattedPrice: `₹${relianceFinal.price.toLocaleString('en-IN')}`,
+      link: relianceFinal.link || getStoreProductUrl(product, 'Reliance Digital'),
+      isDirect: Boolean(relianceFinal.link && isDirectProductUrl(relianceFinal.link)),
       logo: '🏢',
       inStock: true,
       offer: '10% Discount + Free Smart Accessories Bundle',
     },
     {
       store: 'Vijay Sales',
-      price: vijayDirect.price,
-      formattedPrice: `₹${vijayDirect.price.toLocaleString('en-IN')}`,
-      link: vijayDirect.link || getStoreProductUrl(product, 'Vijay Sales'),
+      price: vijayFinal.price,
+      formattedPrice: `₹${vijayFinal.price.toLocaleString('en-IN')}`,
+      link: vijayFinal.link || getStoreProductUrl(product, 'Vijay Sales'),
+      isDirect: Boolean(vijayFinal.link && isDirectProductUrl(vijayFinal.link)),
       logo: '⚡',
       inStock: true,
       offer: 'No-Cost EMI starting at ₹3,832/month up to 6 months',
     },
   ];
 
-  // Sort by lowest price first
-  stores.sort((a, b) => a.price - b.price);
+  // Prioritize verified direct-link stores first, then sort by lowest price
+  stores.sort((a, b) => (Number(Boolean(b.isDirect)) - Number(Boolean(a.isDirect))) || (a.price - b.price));
   return stores;
 };
 

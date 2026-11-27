@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { View, Text, TouchableOpacity, Linking, ScrollView } from 'react-native';
 import { Feather } from '@expo/vector-icons';
-import { getAmazonProductUrl, getFlipkartProductUrl, getStoreProductUrl, resolveStoreUrlAsync } from '../utils/productUrls';
+import { getAmazonProductUrl, getFlipkartProductUrl, getStoreProductUrl, resolveStoreUrlAsync, isDirectProductUrl } from '../utils/productUrls';
 import PriceHistoryButton from './PriceHistoryButton';
 import CompareModal from './CompareModal';
 
@@ -48,7 +48,10 @@ export default function ProductCard({ product, index = 0, allProducts = [] }: Pr
           { name: 'Vijay Sales', price: `₹${Math.floor(priceNum * 0.995).toLocaleString('en-IN')}`, link: getStoreProductUrl(product, 'Vijay Sales') },
         ];
 
-  const bestStore = stores[0];
+  const bestStore =
+    stores.find((s: any) => isDirectProductUrl(s.link)) ||
+    stores.find((s: any) => /flipkart|amazon/i.test(s.name)) ||
+    stores[0];
   const specs = product.specifications || {};
   const aiScore = product.aiScore || (10 - index * 0.3).toFixed(1);
   const recommendation = product.recommendation || product.buyRecommendation || null;

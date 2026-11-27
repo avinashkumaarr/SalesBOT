@@ -33,7 +33,9 @@ const getCleanQuery = (product) => {
     .trim()
     .split(' ')
     .slice(0, 12)
-    .join(' ');
+    .join(' ')
+    .replace(/\s+-\s*\d*$/g, '')
+    .trim();
 };
 
 const isDirectProductUrl = (url) => {
@@ -45,6 +47,7 @@ const isDirectProductUrl = (url) => {
   if (
     (lower.includes('amazon.') && (lower.includes('/s?k=') || lower.includes('/s/ref=') || lower.includes('/search'))) ||
     (lower.includes('flipkart.') && (lower.includes('/search?q=') || lower.includes('/search?p='))) ||
+    (lower.includes('reliancedigital.') && (lower.includes('/products?q=') || lower.includes('/search'))) ||
     lower.includes('/search')
   ) {
     return false;
@@ -131,7 +134,7 @@ const generateCanonicalStoreUrl = (product, storeName) => {
     case 'croma':
       return `https://www.croma.com/searchB?q=${q}%3Arelevance`;
     case 'reliance':
-      return `https://www.reliancedigital.in/search?q=${q}`;
+      return `https://www.reliancedigital.in/products?q=${q}`;
     case 'vijay':
       return `https://www.vijaysales.com/search?q=${q}`;
     case 'cliq':
