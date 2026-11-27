@@ -4,9 +4,15 @@ import Constants from 'expo-constants';
 import { getAccessToken } from './storage';
 
 // Dynamically resolve the backend host:
-// 1. Check if Expo Metro bundler provided a host IP during local development
-// 2. Fallback to the live production Render HTTPS server for standalone APKs and physical devices
+// 1. Respect explicit EXPO_PUBLIC_API_URL override when provided
+// 2. Check if Expo Metro bundler provided a host IP during local development
+// 3. Fallback to the live production Render HTTPS server for standalone APKs and physical devices
 export const getBackendHost = () => {
+  const configuredUrl = process.env.EXPO_PUBLIC_API_URL?.trim();
+  if (configuredUrl) {
+    return configuredUrl.replace(/\/+$/, '');
+  }
+
   if (__DEV__) {
     const metroHost =
       Constants.expoConfig?.hostUri?.split(':')[0] ||
@@ -36,7 +42,7 @@ api.interceptors.request.use(async (config) => {
     if (token) {
       config.headers.Authorization = `Bearer ${token}`;
     }
-  } catch (_) {}
+  } catch (_) { }
   return config;
 });
 

@@ -3,46 +3,51 @@ import { motion } from 'framer-motion';
 import PriceHistoryButton from './PriceHistoryButton';
 import BuyRecommendation from './BuyRecommendation';
 import { getDirectProductLink } from '../utils/priceHistoryLinks';
-import { getAmazonProductUrl, getFlipkartProductUrl, getStoreProductUrl, extractProductId } from '../utils/productUrls';
+import { getAmazonProductUrl, getFlipkartProductUrl, getStoreProductUrl, resolveStoreUrlAsync, isDirectProductUrl, extractProductId } from '../utils/productUrls';
 
 export default function ProductCard({ product, index = 0, onCompare, allProducts = [] }) {
   if (!product) return null;
 
-  // Helper for explicit click handling and debugging (Requirements 1, 2, 3, 4, 5, 9)
+  const openResolvedStoreLink = async (currentProduct, storeObj) => {
+    const storeName = typeof storeObj === 'string' ? storeObj : (storeObj?.name || storeObj?.store || 'Amazon India');
+    const syncUrl = getStoreProductUrl(currentProduct, storeObj);
+
+    if (isDirectProductUrl(syncUrl)) {
+      window.open(syncUrl, '_blank', 'noopener,noreferrer');
+      return;
+    }
+
+    // Open blank tab synchronously within click handler to avoid popup blockers while resolving direct link
+    const pendingTab = window.open('about:blank', '_blank');
+    if (pendingTab) pendingTab.opener = null;
+    try {
+      const resolvedUrl = await resolveStoreUrlAsync(currentProduct, storeName);
+      if (pendingTab && !pendingTab.closed) {
+        pendingTab.location.href = resolvedUrl || syncUrl;
+      } else {
+        window.open(resolvedUrl || syncUrl, '_blank', 'noopener,noreferrer');
+      }
+    } catch {
+      if (pendingTab && !pendingTab.closed) {
+        pendingTab.location.href = syncUrl;
+      } else {
+        window.open(syncUrl, '_blank', 'noopener,noreferrer');
+      }
+    }
+  };
+
+  // Helper for explicit click handling and direct store link resolution
   const handleStoreClick = (e, storeObj, currentProduct = product) => {
     e.preventDefault();
     e.stopPropagation();
-    const storeName = typeof storeObj === 'string' ? storeObj : (storeObj?.name || storeObj?.store || 'Amazon India');
-    const directUrl = getStoreProductUrl(currentProduct, storeObj);
-    const prodId = extractProductId(currentProduct) || currentProduct.id || currentProduct.productId || `prod-${index}`;
-
-    console.log(`🛒 [ProductCard Store Redirect Debug]`, {
-      productName: currentProduct.title || currentProduct.name,
-      productId: prodId,
-      store: storeName,
-      generatedUrl: directUrl,
-      cardIndex: index
-    });
-
-    window.open(directUrl, '_blank', 'noopener,noreferrer');
+    openResolvedStoreLink(currentProduct, storeObj);
   };
 
   const handleBuyNowClick = (e, currentProduct = product) => {
     e.preventDefault();
     e.stopPropagation();
     const targetStore = bestStore || stores[0] || { name: 'Amazon India' };
-    const directUrl = getStoreProductUrl(currentProduct, targetStore);
-    const prodId = extractProductId(currentProduct) || currentProduct.id || currentProduct.productId || `prod-${index}`;
-
-    console.log(`🛒 [ProductCard Buy Now Redirect Debug]`, {
-      productName: currentProduct.title || currentProduct.name,
-      productId: prodId,
-      store: targetStore.name,
-      generatedUrl: directUrl,
-      cardIndex: index
-    });
-
-    window.open(directUrl, '_blank', 'noopener,noreferrer');
+    openResolvedStoreLink(currentProduct, targetStore);
   };
 
   // Extract specs

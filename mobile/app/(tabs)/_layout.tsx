@@ -35,7 +35,7 @@ export default function TabsLayout() {
               backgroundColor: focused ? 'rgba(255,255,255,0.08)' : 'transparent',
               borderRadius: 10,
             }}>
-              <Feather name="message-circle" size={18} color={color} />
+              <Feather name="message-circle" size={18} color={typeof color === 'string' ? color : undefined} />
             </View>
           ),
         }}
@@ -51,7 +51,7 @@ export default function TabsLayout() {
               backgroundColor: focused ? 'rgba(255,255,255,0.08)' : 'transparent',
               borderRadius: 10,
             }}>
-              <Feather name="home" size={18} color={color} />
+              <Feather name="home" size={18} color={typeof color === 'string' ? color : undefined} />
             </View>
           ),
         }}
@@ -67,7 +67,7 @@ export default function TabsLayout() {
               backgroundColor: focused ? 'rgba(255,255,255,0.08)' : 'transparent',
               borderRadius: 10,
             }}>
-              <Feather name="zap" size={18} color={color} />
+              <Feather name="zap" size={18} color={typeof color === 'string' ? color : undefined} />
             </View>
           ),
         }}

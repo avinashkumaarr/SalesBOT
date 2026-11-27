@@ -1,3 +1,5 @@
+const { getStoreProductUrl } = require('../utils/productUrls');
+
 /**
  * Comparison Engine
  * Responsibilities:
@@ -68,13 +70,16 @@ const aggregateAndAlign = (enrichedProducts = [], userIntent = {}) => {
       rating: p.rating || 4.2,
       reviewCount: p.reviewCount || 100,
       lowestPriceStore: lowestPrice,
-      stores: (p.multiStorePrices || []).map(s => ({
-        name: s.store || s.name || 'Amazon India',
-        price: s.formattedPrice || (typeof s.price === 'number' ? `₹${s.price.toLocaleString('en-IN')}` : s.price) || `₹${priceVal.toLocaleString('en-IN')}`,
-        icon: s.logo || s.icon || '🛒',
-        link: s.link || p.productUrl || 'https://amazon.in',
-        rawPrice: s.price || priceVal
-      })),
+      stores: (p.multiStorePrices || []).map(s => {
+        const storeName = s.store || s.name || 'Amazon India';
+        return {
+          name: storeName,
+          price: s.formattedPrice || (typeof s.price === 'number' ? `₹${s.price.toLocaleString('en-IN')}` : s.price) || `₹${priceVal.toLocaleString('en-IN')}`,
+          icon: s.logo || s.icon || '🛒',
+          link: getStoreProductUrl({ ...p, stores: s.link ? [{ name: storeName, link: s.link }] : p.multiStorePrices }, storeName),
+          rawPrice: s.price || priceVal
+        };
+      }),
       specifications,
       offers: p.offers || [],
       keepaHistory: p.keepaHistory || null,

@@ -1,4 +1,5 @@
-const { getAmazonProductUrl, getFlipkartProductUrl, getStoreProductUrl } = require('../utils/productUrls');
+const { getStoreProductUrl, isDirectProductUrl } = require('../utils/productUrls');
+const { resolveDirectStoreUrl } = require('./directLinkResolver');
 
 /**
  * Helper: Extract or generate hardware specifications from product title and existing data
@@ -83,58 +84,90 @@ const enrichSpecifications = (product) => {
 
 /**
  * Helper: Generate realistic multi-store pricing across Indian retail giants
+ * Preserving real direct store prices & direct product URLs when resolved.
  */
-const enrichMultiStorePrices = (product) => {
+const enrichMultiStorePrices = async (product, resolveExtraDirectLinks = true) => {
   const basePrice = product.price || 45990;
+  const directMap = new Map();
+  if (Array.isArray(product.directStores)) {
+    for (const ds of product.directStores) {
+      if (ds?.store && ds?.link) directMap.set(ds.store.toLowerCase(), ds);
+    }
+  }
 
-  // Calculate realistic price variations across competing Indian retailers
-  const flipkartPrice = Math.max(Math.floor(basePrice * 0.98), basePrice - 1000);
-  const cromaPrice = Math.floor(basePrice * 1.01);
-  const reliancePrice = Math.max(Math.floor(basePrice * 0.99), basePrice - 500);
-  const vijayPrice = Math.floor(basePrice * 0.995);
+  const pickDirect = (key, defaultPrice) => {
+    for (const [k, v] of directMap.entries()) {
+      if (k.includes(key)) {
+        return { price: v.price || defaultPrice, link: v.link };
+      }
+    }
+    return { price: defaultPrice, link: null };
+  };
+
+  // Calculate realistic price variations across competing Indian retailers (unless real store price exists)
+  const amazonDirect = pickDirect('amazon', basePrice);
+  const flipkartDirect = pickDirect('flipkart', Math.max(Math.floor(basePrice * 0.98), basePrice - 1000));
+  const cromaDirect = pickDirect('croma', Math.floor(basePrice * 1.01));
+  const relianceDirect = pickDirect('reliance', Math.max(Math.floor(basePrice * 0.99), basePrice - 500));
+  const vijayDirect = pickDirect('vijay', Math.floor(basePrice * 0.995));
+
+  // Resolve direct links concurrently for Amazon & Flipkart when missing from immersive offers
+  const [resolvedAmazon, resolvedFlipkart] = resolveExtraDirectLinks
+    ? await Promise.all([
+        amazonDirect.link && isDirectProductUrl(amazonDirect.link)
+          ? Promise.resolve(amazonDirect.link)
+          : resolveDirectStoreUrl(product, 'Amazon India'),
+        flipkartDirect.link && isDirectProductUrl(flipkartDirect.link)
+          ? Promise.resolve(flipkartDirect.link)
+          : resolveDirectStoreUrl(product, 'Flipkart'),
+      ])
+    : [
+        amazonDirect.link || getStoreProductUrl(product, 'Amazon India'),
+        flipkartDirect.link || getStoreProductUrl(product, 'Flipkart'),
+      ];
 
   const stores = [
     {
       store: 'Amazon India',
-      price: basePrice,
-      formattedPrice: `₹${basePrice.toLocaleString('en-IN')}`,
-      link: getAmazonProductUrl(product),
+      price: amazonDirect.price,
+      formattedPrice: `₹${amazonDirect.price.toLocaleString('en-IN')}`,
+      link: resolvedAmazon,
       logo: '🛒',
       inStock: true,
       offer: '10% Instant Discount on ICICI/HDFC Credit Cards',
     },
     {
       store: 'Flipkart',
-      price: flipkartPrice,
-      formattedPrice: `₹${flipkartPrice.toLocaleString('en-IN')}`,
-      link: getFlipkartProductUrl(product),
+      price: flipkartDirect.price,
+      formattedPrice: `₹${flipkartDirect.price.toLocaleString('en-IN')}`,
+      link: resolvedFlipkart,
       logo: '🛍️',
       inStock: true,
       offer: '5% Unlimited Cashback on Flipkart Axis Bank Card',
     },
     {
       store: 'Croma',
-      price: cromaPrice,
-      formattedPrice: `₹${cromaPrice.toLocaleString('en-IN')}`,
-      link: getStoreProductUrl(product, 'Croma'),
+      price: cromaDirect.price,
+      formattedPrice: `₹${cromaDirect.price.toLocaleString('en-IN')}`,
+      link: cromaDirect.link || getStoreProductUrl(product, 'Croma'),
       logo: '🏪',
       inStock: true,
       offer: '₹1,500 Instant Store Voucher + Easy No-Cost EMI',
     },
     {
       store: 'Reliance Digital',
-      price: reliancePrice,
-      formattedPrice: `₹${reliancePrice.toLocaleString('en-IN')}`,
-      link: getStoreProductUrl(product, 'Reliance Digital'),
+      price: relianceDirect.price,
+      formattedPrice: `₹${relianceDirect.price.toLocaleString('en-IN')}`,
+      link: relianceDirect.link || getStoreProductUrl(product, 'Reliance Digital'),
       logo: '🏢',
       inStock: true,
       offer: '10% Discount + Free Smart Accessories Bundle',
     },
     {
       store: 'Vijay Sales',
-      price: vijayPrice,
-      formattedPrice: `₹${vijayPrice.toLocaleString('en-IN')}`,
-      link: getStoreProductUrl(product, 'Vijay Sales'),
+      price: vijayDirect.price,
+      formattedPrice: `₹${vijayDirect.price.toLocaleString('en-IN')}`,
+      link: vijayDirect.link || getStoreProductUrl(product, 'Vijay Sales'),
       logo: '⚡',
       inStock: true,
       offer: 'No-Cost EMI starting at ₹3,832/month up to 6 months',
@@ -161,25 +194,28 @@ const enrichOffers = (product) => {
 /**
  * Fallback / Hybrid Engine: Enrich products locally when ScrapingDog key is absent or times out
  */
-const enrichWithHybridEngine = (products) => {
-  return products.map((p) => {
-    const specs = enrichSpecifications(p);
-    const multiStorePrices = enrichMultiStorePrices(p);
-    const offers = enrichOffers(p);
+const enrichWithHybridEngine = async (products) => {
+  return Promise.all(
+    products.map(async (p, idx) => {
+      const specs = enrichSpecifications(p);
+      // Resolve direct store links concurrently for top 3 results to keep chat latency low
+      const multiStorePrices = await enrichMultiStorePrices(p, idx < 3);
+      const offers = enrichOffers(p);
 
-    return {
-      ...p,
-      specifications: specs,
-      multiStorePrices: multiStorePrices,
-      lowestPriceStore: multiStorePrices[0],
-      offers: offers,
-      availability: {
-        status: 'In Stock',
-        detail: 'Ready to Ship (Delivery in 1-2 Business Days)',
-      },
-      enrichmentSource: 'HYBRID_SCRAPING_ENGINE',
-    };
-  });
+      return {
+        ...p,
+        specifications: specs,
+        multiStorePrices: multiStorePrices,
+        lowestPriceStore: multiStorePrices[0],
+        offers: offers,
+        availability: {
+          status: 'In Stock',
+          detail: 'Ready to Ship (Delivery in 1-2 Business Days)',
+        },
+        enrichmentSource: 'HYBRID_SCRAPING_ENGINE',
+      };
+    })
+  );
 };
 
 /**

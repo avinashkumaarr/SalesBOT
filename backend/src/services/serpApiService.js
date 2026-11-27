@@ -1,5 +1,13 @@
 const prisma = require('../config/db');
-const { getAmazonProductUrl, getFlipkartProductUrl, getStoreProductUrl } = require('../utils/productUrls');
+const { getAmazonProductUrl, getFlipkartProductUrl, getStoreProductUrl, isLinkValidForStore } = require('../utils/productUrls');
+const { canonicalizeStoreUrl } = require('./directLinkResolver');
+const {
+  fetchFlipkartBestsellers,
+  fetchInternetConsensus,
+  rankAndFilterProducts,
+  inferBrandFromTitle,
+  normalizeCategoryKey,
+} = require('./bestsellerEngine');
 
 /**
  * Helper to parse price string or number into a clean float
@@ -425,14 +433,132 @@ const getInMemoryCatalog = ({ query, category, budget, limit = 5 }) => {
       description: 'Dynamic Island, 48MP Main Camera, A16 Bionic chip, USB-C connector.',
       specifications: { processor: 'A16 Bionic Chip', ram: '6GB', storage: '128GB', battery: 'All-day battery life' },
       source: 'IN_MEMORY_CATALOG',
+    },
+    // --- Smart TVs ---
+    {
+      id: 'mock-tv-xiaomi-f',
+      title: 'Xiaomi F Series 108 cm (43 inch) Ultra HD (4K) LED Smart Fire TV',
+      brand: 'Xiaomi',
+      category: 'smart tv',
+      price: 26499,
+      originalPrice: 37999,
+      discount: 30,
+      rating: 4.3,
+      reviewCount: 90783,
+      ratingCount: 90783,
+      image: 'https://m.media-amazon.com/images/I/71c0GSxnEwL._SX679_.jpg',
+      seller: 'Flipkart',
+      productUrl: 'https://www.flipkart.com/xiaomi-f-series-108-cm-43-inch-ultra-hd-4k-led-smart-fire-tv-dolby-audio-box-speakers-alexa-32gb-storage-filmmaker-mode-mi/p/itm9b2211eefe03b',
+      description: '4K Ultra HD, Dolby Audio Box Speakers, Alexa Built-in, 32GB Storage, Filmmaker Mode.',
+      specifications: { display: '43 inch 4K UHD (3840x2160)', sound: '24W Dolby Audio', launchYear: '2025', warranty: '1 Year Comprehensive + 1 Year Panel' },
+      source: 'IN_MEMORY_CATALOG',
+    },
+    {
+      id: 'mock-tv-hisense-qled',
+      title: 'Hisense E75Q 108 cm (43 inch) QLED Ultra HD (4K) Smart TV',
+      brand: 'Hisense',
+      category: 'smart tv',
+      price: 28490,
+      originalPrice: 44999,
+      discount: 37,
+      rating: 4.2,
+      reviewCount: 1220,
+      ratingCount: 1220,
+      image: 'https://m.media-amazon.com/images/I/71c0GSxnEwL._SX679_.jpg',
+      seller: 'Flipkart',
+      productUrl: 'https://www.flipkart.com/search?q=Hisense+43E75Q+43+inch+QLED+4K+Smart+TV',
+      description: '4K QLED Quantum Dot, Dolby Vision & Atmos, AI Picture Engine, 120Hz High Refresh Mode.',
+      specifications: { display: '43 inch 4K QLED Quantum Dot', sound: 'Dolby Atmos', refreshRate: '60Hz Native / High Refresh Mode', warranty: '2 Years Comprehensive Warranty' },
+      source: 'IN_MEMORY_CATALOG',
+    },
+    {
+      id: 'mock-tv-tcl-v6c',
+      title: 'TCL 108 cm (43 inch) 4K Ultra HD LED Smart Google TV (43V6C)',
+      brand: 'TCL',
+      category: 'smart tv',
+      price: 29990,
+      originalPrice: 52990,
+      discount: 43,
+      rating: 4.2,
+      reviewCount: 7133,
+      ratingCount: 7133,
+      image: 'https://m.media-amazon.com/images/I/71c0GSxnEwL._SX679_.jpg',
+      seller: 'Flipkart',
+      productUrl: 'https://www.flipkart.com/tcl-108-cm-43-inch-ultra-hd-4k-led-smart-google-tv-memc-dolby-vision-atmos-hva-panel-metallic-bezel-less/p/itm5d378f9c2e8a7',
+      description: '4K UHD HVA Panel, MEMC, Dolby Vision-Atmos, Google TV OS, Metallic Bezel-Less.',
+      specifications: { display: '43 inch 4K UHD HVA Panel', sound: '24W Dolby Atmos', refreshRate: '60Hz MEMC', launchYear: '2025' },
+      source: 'IN_MEMORY_CATALOG',
+    },
+    {
+      id: 'mock-tv-xiaomi-fx-pro',
+      title: 'Xiaomi FX Pro 108 cm (43 inch) QLED Ultra HD (4K) Smart Fire TV',
+      brand: 'Xiaomi',
+      category: 'smart tv',
+      price: 29999,
+      originalPrice: 44999,
+      discount: 33,
+      rating: 4.1,
+      reviewCount: 24802,
+      ratingCount: 24802,
+      image: 'https://m.media-amazon.com/images/I/71c0GSxnEwL._SX679_.jpg',
+      seller: 'Flipkart',
+      productUrl: 'https://www.flipkart.com/xiaomi-fx-pro-108-cm-43-inch-qled-ultra-hd-4k-smart-fire-tv-alexa-built-in-hdr-10-32-gb-storage-30w-dolby-audio-premium-metal-bezel-less-design-film-maker-mode-mi/p/itmcb56fdf94c19a',
+      description: '4K QLED Display, 30W Dolby Audio, HDR10+, 32GB Storage, Metal Bezel-less Design.',
+      specifications: { display: '43 inch 4K QLED UHD', sound: '30W Dolby Audio', launchYear: '2025', warranty: '1 Year Comprehensive + 1 Year Panel' },
+      source: 'IN_MEMORY_CATALOG',
+    },
+    {
+      id: 'mock-tv-mid',
+      title: 'Samsung 108 cm (43 inch) Crystal 4K Vivid Pro Ultra HD Smart TV',
+      brand: 'Samsung',
+      category: 'smart tv',
+      price: 33990,
+      originalPrice: 49900,
+      discount: 32,
+      rating: 4.4,
+      reviewCount: 4100,
+      ratingCount: 4100,
+      image: 'https://m.media-amazon.com/images/I/71c0GSxnEwL._SX679_.jpg',
+      seller: 'Amazon India',
+      productUrl: 'https://www.amazon.in/s?k=Samsung+43+inch+Crystal+4K+Vivid+Pro+Smart+TV',
+      description: 'Crystal Processor 4K, 4K Upscaling, HDR10+, Tizen OS, Q-Symphony Sound.',
+      specifications: { display: '43 inch 4K Crystal UHD', sound: '20W Q-Symphony + OTS Lite', refreshRate: '50/60Hz Motion Xcelerator', warranty: '1 Year Standard + 1 Year Panel' },
+      source: 'IN_MEMORY_CATALOG',
+    },
+    {
+      id: 'mock-tv-lg',
+      title: 'LG 108 cm (43 inch) 4K Ultra HD Smart LED TV (webOS)',
+      brand: 'LG',
+      category: 'smart tv',
+      price: 34990,
+      originalPrice: 49990,
+      discount: 30,
+      rating: 4.4,
+      reviewCount: 3800,
+      ratingCount: 3800,
+      image: 'https://m.media-amazon.com/images/I/71c0GSxnEwL._SX679_.jpg',
+      seller: 'Flipkart',
+      productUrl: 'https://www.flipkart.com/search?q=LG+43+inch+4K+Ultra+HD+Smart+LED+TV+webOS',
+      description: 'a5 AI Processor 4K Gen6, HDR10 Pro, AI Sound, webOS Smart TV with Magic Remote.',
+      specifications: { display: '43 inch 4K UHD Active HDR', sound: '20W AI Sound (Virtual 5.1 Up-mix)', refreshRate: '60Hz TruMotion', warranty: '1 Year LG India Warranty' },
+      source: 'IN_MEMORY_CATALOG',
     }
   ];
+
+  const normalizeCat = (c) => {
+    const lc = (c || '').toLowerCase();
+    if (lc.includes('tv') || lc.includes('television')) return 'smart tv';
+    if (lc.includes('phone') || lc.includes('mobile')) return 'smartphone';
+    if (lc.includes('laptop') || lc.includes('notebook')) return 'laptop';
+    return lc;
+  };
+  const targetCat = normalizeCat(category);
 
   if (budget && !isNaN(budget)) {
     const maxB = parseFloat(budget); // STRICT budget! No 1.15x inflation!
     let filtered = catalog.filter((p) => p.price <= maxB);
-    if (category && category.toLowerCase() !== 'general') {
-      const catFiltered = filtered.filter((p) => p.category === category.toLowerCase());
+    if (targetCat && targetCat !== 'general') {
+      const catFiltered = filtered.filter((p) => normalizeCat(p.category) === targetCat);
       if (catFiltered.length > 0) filtered = catFiltered;
     }
     if (filtered.length > 0) {
@@ -442,25 +568,34 @@ const getInMemoryCatalog = ({ query, category, budget, limit = 5 }) => {
     } else {
       console.warn(`⚠️ [InMemoryCatalog] No items strictly <= ₹${maxB}. Returning cheapest available items sorted by price.`);
       const sortedByPrice = [...catalog].sort((a, b) => a.price - b.price);
-      if (category && category.toLowerCase() !== 'general') {
-        const catSorted = sortedByPrice.filter((p) => p.category === category.toLowerCase());
+      if (targetCat && targetCat !== 'general') {
+        const catSorted = sortedByPrice.filter((p) => normalizeCat(p.category) === targetCat);
         if (catSorted.length > 0) return catSorted.slice(0, limit);
       }
       return sortedByPrice.slice(0, limit);
     }
   }
+  if (targetCat && targetCat !== 'general') {
+    const catOnly = catalog.filter((p) => normalizeCat(p.category) === targetCat);
+    if (catOnly.length > 0) return catOnly.slice(0, limit);
+  }
   return catalog.slice(0, limit);
 };
+
+const RANKER_CACHE_VERSION = 2;
 
 /**
  * Fallback: Search products from local PostgreSQL database (with In-Memory Catalog backup)
  */
-const searchFromDatabase = async ({ query, category, budget, limit = 5 }) => {
+const searchFromDatabase = async ({ query, category, budget, brand, limit = 5 }) => {
+  const targetCat = normalizeCategoryKey(category, query);
   try {
     const where = { inStock: true };
-    if (category) where.category = category.toLowerCase();
+    if (category && category.toLowerCase() !== 'general') {
+      where.category = { contains: targetCat === 'tv' ? 'tv' : targetCat, mode: 'insensitive' };
+    }
     if (budget && !isNaN(budget)) {
-      where.price = { lte: parseFloat(budget) }; // STRICT budget!
+      where.price = { lte: parseFloat(budget) };
     }
 
     let products = await prisma.product.findMany({
@@ -472,23 +607,19 @@ const searchFromDatabase = async ({ query, category, budget, limit = 5 }) => {
           { description: { contains: query, mode: 'insensitive' } },
         ] : undefined,
       },
-      orderBy: [{ rating: 'desc' }, { price: 'asc' }],
-      take: limit,
+      orderBy: [{ rating: 'desc' }, { reviewCount: 'desc' }],
+      take: limit * 3,
     });
 
     if (!products || products.length === 0) {
       products = await prisma.product.findMany({
-        where: budget ? { price: { lte: parseFloat(budget) }, inStock: true } : { inStock: true },
-        orderBy: [{ rating: 'desc' }],
-        take: limit,
+        where,
+        orderBy: [{ rating: 'desc' }, { reviewCount: 'desc' }],
+        take: limit * 3,
       });
     }
 
-    if (!products || products.length === 0) {
-      return getInMemoryCatalog({ query, category, budget, limit });
-    }
-
-    return products.map((p) => ({
+    const mappedDb = (products || []).map((p) => ({
       id: p.id,
       title: p.title,
       brand: p.brand || 'Generic',
@@ -497,6 +628,7 @@ const searchFromDatabase = async ({ query, category, budget, limit = 5 }) => {
       originalPrice: p.originalPrice || null,
       discount: p.discount || null,
       rating: p.rating || 4.2,
+      ratingCount: p.reviewCount || 0,
       reviewCount: p.reviewCount || 150,
       image: p.image || '',
       seller: 'Amazon India',
@@ -505,17 +637,27 @@ const searchFromDatabase = async ({ query, category, budget, limit = 5 }) => {
       specifications: p.specifications || {},
       source: 'DATABASE_FALLBACK',
     }));
+
+    const catalogBackup = getInMemoryCatalog({ query, category, budget, limit: limit * 2 });
+    const ranked = rankAndFilterProducts([...mappedDb, ...catalogBackup], {
+      query,
+      category,
+      budget,
+      explicitBrand: brand,
+      limit,
+    });
+    if (ranked.length > 0) return ranked;
+    return catalogBackup;
   } catch (err) {
     console.warn(`⚠️ [SerpAPI Fallback] Database search error (${err.message.split('\n')[0]}). Switching to In-Memory Catalog...`);
     return getInMemoryCatalog({ query, category, budget, limit });
   }
 };
 
-
 /**
- * Check products_cache in PostgreSQL (1 hour TTL)
+ * Check products_cache in PostgreSQL (1 hour TTL, only ranked v2 entries)
  */
-const getCachedProducts = async ({ query, category, budget, limit = 5 }) => {
+const getCachedProducts = async ({ query, category, budget, brand, limit = 5 }) => {
   try {
     const oneHourAgo = new Date(Date.now() - 60 * 60 * 1000);
     const where = {
@@ -534,28 +676,41 @@ const getCachedProducts = async ({ query, category, budget, limit = 5 }) => {
     const cached = await prisma.productCache.findMany({
       where,
       orderBy: [{ rating: 'desc' }, { price: 'asc' }],
-      take: limit,
+      take: limit * 3,
     });
 
-    if (cached && cached.length > 0) {
-      console.log(`📦 [ProductCache] Hit! Found ${cached.length} recently cached products in PostgreSQL.`);
-      return cached.map(p => ({
-        id: p.id,
-        title: p.productName,
-        brand: 'Cached',
-        category: p.category || 'electronics',
-        price: p.price,
-        originalPrice: null,
-        discount: null,
-        rating: p.rating || 4.3,
-        reviewCount: 150,
-        image: p.image || '',
-        seller: p.store || 'Amazon India',
-        productUrl: getStoreProductUrl(p, p.store || 'Amazon India'),
-        description: p.productName,
-        specifications: p.specs || {},
-        source: 'POSTGRES_CACHE',
-      }));
+    const v2Cached = (cached || []).filter((p) => p?.specs?._rankedVersion === RANKER_CACHE_VERSION);
+    if (v2Cached.length > 0) {
+      console.log(`📦 [ProductCache] Hit! Found ${v2Cached.length} ranked v2 cached products in PostgreSQL.`);
+      const mapped = v2Cached.map((p) => {
+        const rawSpecs = (p.specs && typeof p.specs === 'object') ? { ...p.specs } : {};
+        const directStores = Array.isArray(rawSpecs._directStores) ? rawSpecs._directStores : undefined;
+        const ratingCount = parseInt(rawSpecs._ratingCount || 0, 10) || 150;
+        delete rawSpecs._directStores;
+        delete rawSpecs._rankedVersion;
+        delete rawSpecs._ratingCount;
+        return {
+          id: p.id,
+          title: p.productName,
+          brand: inferBrandFromTitle(p.productName, '', normalizeCategoryKey(p.category, p.productName)),
+          category: p.category || 'electronics',
+          price: p.price,
+          originalPrice: null,
+          discount: null,
+          rating: p.rating || 4.3,
+          ratingCount,
+          reviewCount: ratingCount,
+          image: p.image || '',
+          seller: p.store || 'Amazon India',
+          productUrl: getStoreProductUrl({ title: p.productName, productUrl: p.url, category: p.category, directStores }, p.store || 'Amazon India'),
+          description: p.productName,
+          specifications: rawSpecs,
+          directStores,
+          source: 'POSTGRES_CACHE',
+        };
+      });
+      const ranked = rankAndFilterProducts(mapped, { query, category, budget, explicitBrand: brand, limit });
+      if (ranked.length >= Math.min(2, limit)) return ranked;
     }
   } catch (err) {
     console.warn(`⚠️ [ProductCache] Error checking cache: ${err.message.split('\n')[0]}`);
@@ -571,6 +726,14 @@ const saveToProductCache = async (products, category) => {
     if (!products || products.length === 0) return;
     for (const p of products) {
       if (!p.title) continue;
+      const specsToCache = {
+        ...(p.specifications || {}),
+        _rankedVersion: RANKER_CACHE_VERSION,
+        _ratingCount: p.ratingCount || p.reviewCount || 0,
+      };
+      if (Array.isArray(p.directStores) && p.directStores.length > 0) {
+        specsToCache._directStores = p.directStores;
+      }
       await prisma.productCache.upsert({
         where: { productName: p.title.slice(0, 190) },
         update: {
@@ -580,7 +743,7 @@ const saveToProductCache = async (products, category) => {
           image: p.image || '',
           url: p.productUrl || '',
           category: (category || p.category || 'electronics').toLowerCase(),
-          specs: p.specifications || {},
+          specs: specsToCache,
           lastUpdated: new Date(),
         },
         create: {
@@ -591,54 +754,109 @@ const saveToProductCache = async (products, category) => {
           image: p.image || '',
           url: p.productUrl || '',
           category: (category || p.category || 'electronics').toLowerCase(),
-          specs: p.specifications || {},
+          specs: specsToCache,
         },
       });
     }
-    console.log(`💾 [ProductCache] Cached ${products.length} products to PostgreSQL.`);
+    console.log(`💾 [ProductCache] Cached ${products.length} ranked v2 products to PostgreSQL.`);
   } catch (err) {
     console.warn(`⚠️ [ProductCache] Error saving to cache: ${err.message.split('\n')[0]}`);
   }
 };
 
+const TARGET_STORES = [
+  { key: 'amazon', label: 'Amazon India' },
+  { key: 'flipkart', label: 'Flipkart' },
+  { key: 'croma', label: 'Croma' },
+  { key: 'reliance', label: 'Reliance Digital' },
+  { key: 'vijay', label: 'Vijay Sales' },
+  { key: 'cliq', label: 'Tata CliQ' },
+];
+
 /**
- * Primary Service: Search Google Shopping via SerpAPI
- * Responsibilities:
- * - Search for relevant products based on query / intent
- * - Return product name, price, rating, image, product URL, seller
- * - Automatically fallback to PostgreSQL if SERPAPI_KEY is missing or fails
+ * Fetch exact multi-store direct links & prices via SerpAPI Google Immersive Product API
  */
-const searchProducts = async ({ query, category, budget, limit = 5 }) => {
-  // 1. Check PostgreSQL products_cache first!
-  const cachedResults = await getCachedProducts({ query, category, budget, limit });
-  if (cachedResults && cachedResults.length > 0) {
-    return cachedResults;
-  }
+const fetchImmersiveStoreOffers = async (product, apiKey) => {
+  const token = product?.immersiveToken;
+  if (!token || !apiKey) return product;
 
-  const apiKey = process.env.SERPAPI_KEY?.trim();
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 4500);
+  try {
+    const url = `https://serpapi.com/search.json?engine=google_immersive_product&page_token=${encodeURIComponent(token)}&more_stores=true&api_key=${apiKey}`;
+    const res = await fetch(url, { signal: controller.signal });
+    if (!res.ok) return product;
 
-  // If no API key provided, seamlessly use database fallback
-  if (!apiKey) {
-    console.log('ℹ️ [SerpAPI] No SERPAPI_KEY found in .env. Using Hybrid Database Fallback.');
-    const dbResults = await searchFromDatabase({ query, category, budget, limit });
-    saveToProductCache(dbResults, category).catch(() => {});
-    return dbResults;
+    const data = await res.json();
+    const rawStores = data?.product_results?.stores || [];
+    const directStores = [];
+    const linkFields = {};
+
+    for (const s of rawStores) {
+      const sName = (s.name || '').toLowerCase();
+      const matched = TARGET_STORES.find((ts) => sName.includes(ts.key));
+      if (!matched) continue;
+
+      const candidateLink = s.direct_link || s.link;
+      if (!isLinkValidForStore(candidateLink, matched.label)) continue;
+
+      const cleanUrl = canonicalizeStoreUrl(candidateLink, matched.key);
+      const numericPrice = parseNumericPrice(s.extracted_price || s.price);
+
+      if (!directStores.some((d) => d.store === matched.label)) {
+        directStores.push({
+          store: matched.label,
+          price: numericPrice || product.price,
+          link: cleanUrl,
+        });
+        if (matched.key === 'amazon') linkFields.amazonLink = cleanUrl;
+        if (matched.key === 'flipkart') linkFields.flipkartLink = cleanUrl;
+        if (matched.key === 'croma') linkFields.cromaLink = cleanUrl;
+        if (matched.key === 'reliance') linkFields.relianceLink = cleanUrl;
+        if (matched.key === 'vijay') linkFields.vijayLink = cleanUrl;
+      }
+    }
+
+    if (directStores.length === 0) return product;
+    return {
+      ...product,
+      ...linkFields,
+      directStores,
+      productUrl: directStores[0].link || product.productUrl,
+    };
+  } catch {
+    return product;
+  } finally {
+    clearTimeout(timeout);
   }
+};
+
+const normalizeSearchQuery = (query, category, budget) => {
+  let q = (query || `${category || 'laptop'} under ${budget || '50000'}`).trim();
+  q = q.replace(/\b(\d+(?:\.\d+)?)\s*k\b/gi, (_, num) => String(Math.round(parseFloat(num) * 1000)));
+  if (/\btv\b/i.test(q) && !/\bsmart\s+tv\b/i.test(q)) {
+    q = q.replace(/\btv\b/i, 'smart tv');
+  }
+  if (budget && !isNaN(budget) && !q.toLowerCase().includes('under') && !q.includes(String(budget))) {
+    q += ` under ${Math.round(budget)}`;
+  }
+  return q;
+};
+
+const fetchSerpShoppingCandidates = async ({ searchQuery, category, budget, apiKey, limit = 20 }) => {
+  if (!apiKey) return [];
+  const catKey = normalizeCategoryKey(category, searchQuery);
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 8000);
 
   try {
-    let searchQuery = query || `${category || 'laptop'} under ${budget || '50000'}`;
-    if (budget && !isNaN(budget) && !searchQuery.toLowerCase().includes('under') && !searchQuery.includes(String(budget))) {
-      searchQuery += ` under ₹${budget}`;
+    let url = `https://serpapi.com/search.json?engine=google_shopping&q=${encodeURIComponent(searchQuery)}&api_key=${apiKey}&gl=in&hl=en&num=${limit}`;
+    if (budget && !isNaN(budget) && Number(budget) > 0) {
+      url += `&max_price=${Math.floor(Number(budget))}`;
     }
-    const url = `https://serpapi.com/search.json?engine=google_shopping&q=${encodeURIComponent(searchQuery)}&api_key=${apiKey}&gl=in&hl=en`;
 
     console.log(`🔍 [SerpAPI] Fetching Google Shopping results for: "${searchQuery}"...`);
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 8000); // 8 second timeout
-
     const response = await fetch(url, { signal: controller.signal });
-    clearTimeout(timeout);
-
     if (!response.ok) {
       throw new Error(`SerpAPI HTTP error! Status: ${response.status}`);
     }
@@ -646,60 +864,133 @@ const searchProducts = async ({ query, category, budget, limit = 5 }) => {
     const data = await response.json();
     const results = data.shopping_results || [];
 
-    if (results.length === 0) {
-      console.warn('⚠️ [SerpAPI] No shopping results returned from Google Shopping. Using database fallback.');
-      const fallbackResults = await searchFromDatabase({ query, category, budget, limit });
-      saveToProductCache(fallbackResults, category).catch(() => {});
-      return fallbackResults;
-    }
+    return results.slice(0, limit).map((item, idx) => {
+      const price = parseNumericPrice(item.extracted_price || item.price);
+      const sellerName = item.source || item.merchant || 'Amazon India';
+      const rawRating = parseNumericPrice(item.rating);
+      const rawReviews = parseInt(item.reviews, 10) || 0;
+      const directUrl = getStoreProductUrl(item, sellerName);
+      const isAmazon = /amazon/i.test(sellerName) && isLinkValidForStore(directUrl, 'Amazon India');
+      const isFlipkart = /flipkart/i.test(sellerName) && isLinkValidForStore(directUrl, 'Flipkart');
 
-    // Parse and standardize SerpAPI results
-    const parsedProducts = results.slice(0, limit * 2).map((item, idx) => {
-      const price = parseNumericPrice(item.extracted_price || item.price) || 45990;
       return {
         id: item.product_id || item.docid || `serp-${idx}-${Date.now()}`,
         title: item.title || 'Unknown Product',
-        brand: item.source || 'Generic',
+        brand: inferBrandFromTitle(item.title, item.source, catKey),
         category: category || 'electronics',
-        price: price,
+        price: price || 45990,
         originalPrice: null,
         discount: null,
-        rating: parseNumericPrice(item.rating) || 4.3,
-        reviewCount: parseInt(item.reviews) || 120,
+        rating: rawRating || 0,
+        hasVerifiedRating: Boolean(rawRating && rawReviews > 0),
+        ratingCount: rawReviews,
+        reviewCount: rawReviews,
         image: item.thumbnail || '',
-        seller: item.source || item.merchant || 'Amazon India',
-        productUrl: getStoreProductUrl(item, item.source || item.merchant || 'Amazon India'),
+        seller: sellerName,
+        productUrl: directUrl,
+        amazonLink: isAmazon ? directUrl : undefined,
+        flipkartLink: isFlipkart ? directUrl : undefined,
+        directStores: isAmazon || isFlipkart ? [{ store: isAmazon ? 'Amazon India' : 'Flipkart', price: price || 45990, link: directUrl }] : undefined,
+        immersiveToken: item.immersive_product_page_token || null,
         description: item.snippet || item.title || '',
         specifications: {},
         source: 'SERPAPI_LIVE',
       };
     });
-
-    // Filter by budget if specified
-    let filtered = parsedProducts;
-    if (budget && !isNaN(budget)) {
-      const maxBudget = parseFloat(budget); // STRICT budget! No 1.15x inflation!
-      const withinBudget = parsedProducts.filter((p) => p.price <= maxBudget);
-      if (withinBudget.length > 0) {
-        filtered = withinBudget;
-      } else {
-        console.warn(`⚠️ [SerpAPI] Google Shopping returned no products strictly <= ₹${maxBudget}. Falling back to Database/Catalog to ensure strict budget adherence.`);
-        const dbFiltered = await searchFromDatabase({ query, category, budget, limit });
-        saveToProductCache(dbFiltered, category).catch(() => {});
-        return dbFiltered;
-      }
-    }
-
-    console.log(`✅ [SerpAPI] Successfully fetched ${Math.min(filtered.length, limit)} live products from Google Shopping.`);
-    const finalResults = filtered.slice(0, limit);
-    saveToProductCache(finalResults, category).catch(() => {});
-    return finalResults;
-  } catch (error) {
-    console.warn(`⚠️ [SerpAPI] Error fetching live results (${error.message}). Switching to Hybrid Database Fallback...`);
-    const errResults = await searchFromDatabase({ query, category, budget, limit });
-    saveToProductCache(errResults, category).catch(() => {});
-    return errResults;
+  } catch (err) {
+    console.warn(`⚠️ [SerpAPI] Google Shopping fetch error: ${err.message}`);
+    return [];
+  } finally {
+    clearTimeout(timeout);
   }
+};
+
+/**
+ * Primary Service: Live Internet Bestseller + Multi-Source Product Search
+ * Combines Flipkart `sort=popularity`, SerpAPI Google Shopping (`max_price`),
+ * and 2026 Web Bestseller/Editorial consensus, then ranks by verified quality & popularity.
+ */
+const searchProducts = async ({ query, category, budget, brand, limit = 5 }) => {
+  // 1. Check PostgreSQL products_cache (only ranked v2 entries!)
+  const cachedResults = await getCachedProducts({ query, category, budget, brand, limit });
+  if (cachedResults && cachedResults.length > 0) {
+    return cachedResults;
+  }
+
+  const apiKey = process.env.SERPAPI_KEY?.trim();
+  const searchQuery = normalizeSearchQuery(query, category, budget);
+
+  // 2. Fetch live sources in parallel:
+  //    - Flipkart live `sort=popularity` bestsellers (free, real ratings/reviewCounts, direct links)
+  //    - SerpAPI Google Shopping (strict max_price filter, immersive store tokens)
+  //    - SerpAPI Google Web consensus ("best <category> under <budget> india <year>")
+  const [fkRes, serpRes, consensusRes] = await Promise.allSettled([
+    fetchFlipkartBestsellers({ query: searchQuery, category, budget, limit: 18 }),
+    apiKey
+      ? fetchSerpShoppingCandidates({ searchQuery, category, budget, apiKey, limit: 20 })
+      : Promise.resolve([]),
+    apiKey
+      ? fetchInternetConsensus({ query: searchQuery, category, budget, apiKey })
+      : Promise.resolve([]),
+  ]);
+
+  const fkCandidates = fkRes.status === 'fulfilled' ? fkRes.value : [];
+  const serpCandidates = serpRes.status === 'fulfilled' ? serpRes.value : [];
+  const consensusSnippets = consensusRes.status === 'fulfilled' ? consensusRes.value : [];
+
+  console.log(
+    `🌐 [Live Search] Flipkart bestsellers: ${fkCandidates.length}, Google Shopping: ${serpCandidates.length}, Consensus signals: ${consensusSnippets.length}`
+  );
+
+  // Prefer Flipkart live popularity + SerpAPI live results together
+  let combined = [...fkCandidates, ...serpCandidates];
+  let ranked = rankAndFilterProducts(combined, {
+    query: searchQuery,
+    category,
+    budget,
+    explicitBrand: brand,
+    consensusSnippets,
+    limit,
+  });
+
+  // Only fallback to PostgreSQL / In-Memory catalog if live sources returned too few valid items
+  if (ranked.length < Math.min(2, limit)) {
+    console.warn(`⚠️ [BestsellerEngine] Live candidates (${ranked.length}) below threshold; blending Hybrid DB/Catalog fallback.`);
+    const dbFallback = await searchFromDatabase({ query: searchQuery, category, budget, brand, limit: limit * 2 });
+    combined = [...combined, ...dbFallback];
+    ranked = rankAndFilterProducts(combined, {
+      query: searchQuery,
+      category,
+      budget,
+      explicitBrand: brand,
+      consensusSnippets,
+      limit,
+    });
+  }
+
+  if (ranked.length === 0) {
+    return getInMemoryCatalog({ query: searchQuery, category, budget, limit });
+  }
+
+  // Enrich top winners with SerpAPI Google Immersive multi-store direct offers when tokens exist
+  const enrichedWithStores = apiKey
+    ? await Promise.all(ranked.map((p) => fetchImmersiveStoreOffers(p, apiKey)))
+    : ranked;
+
+  const finalResults = enrichedWithStores.map(({ immersiveToken, hasVerifiedRating, isAd, popularityRank, ...rest }) => ({
+    ...rest,
+    rating: rest.rating || 4.2,
+    reviewCount: rest.reviewCount || rest.ratingCount || 120,
+  }));
+
+  console.log(
+    `🏆 [BestsellerEngine] Top ${finalResults.length} winners for "${searchQuery}": ${finalResults
+      .map((p, i) => `#${i + 1} ${p.title.slice(0, 38)} (₹${p.price}, ${p.rating}★/${p.reviewCount}, score=${p.bestsellerScore})`)
+      .join(' | ')}`
+  );
+
+  saveToProductCache(finalResults, category).catch(() => {});
+  return finalResults;
 };
 
 module.exports = {

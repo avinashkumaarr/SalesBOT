@@ -438,7 +438,7 @@ export default function ChatbotScreen() {
                   </View>
                 </View>
               </View>
-            ) : null
+            ) : undefined
           }
         />
       )}

@@ -418,7 +418,7 @@ export default function ChatbotPage() {
       });
       const genData = await genRes.json();
       if (genData.success) {
-        window.open(`http://localhost:3001${genData.downloadUrl}`, '_blank');
+        window.open(`${API_BASE.replace('/api', '')}${genData.downloadUrl}`, '_blank');
       }
     } catch {
       alert('Could not generate sanction letter. Please try again.');

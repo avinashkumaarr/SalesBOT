@@ -3,7 +3,7 @@ import {
   View, Text, TouchableOpacity, ScrollView, Linking, Modal, Dimensions
 } from 'react-native';
 import { Feather } from '@expo/vector-icons';
-import { getStoreProductUrl } from '../utils/productUrls';
+import { getStoreProductUrl, resolveStoreUrlAsync } from '../utils/productUrls';
 import PriceHistoryButton from './PriceHistoryButton';
 
 interface CompareModalProps {
@@ -124,8 +124,10 @@ export default function CompareModal({ visible, onClose, product, allProducts }:
                 <View key={idx} style={{ width: COL_W }} className="gap-2">
                   <TouchableOpacity
                     onPress={() => {
-                      const url = getStoreProductUrl(item, item?.stores?.[0] || 'Amazon India');
-                      Linking.openURL(url).catch(() => {});
+                      const targetStore = item?.stores?.[0] || 'Amazon India';
+                      resolveStoreUrlAsync(item, targetStore)
+                        .then((url) => Linking.openURL(url).catch(() => {}))
+                        .catch(() => Linking.openURL(getStoreProductUrl(item, targetStore)).catch(() => {}));
                     }}
                     activeOpacity={0.8}
                     className="bg-white rounded-full py-2.5 items-center justify-center"

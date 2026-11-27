@@ -15,7 +15,7 @@ interface ChatInputProps {
 
 export default function ChatInput({ onSend, isLoading, onCancel, initialText }: ChatInputProps) {
   const [text, setText] = useState('');
-  const inputRef = useRef<TextInput>(null);
+  const inputRef = useRef<React.ComponentRef<typeof TextInput>>(null);
 
   useEffect(() => {
     if (initialText) {

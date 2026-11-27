@@ -155,12 +155,17 @@ const masterAgent = async (userMessage, conversationHistory = [], userId = null,
     if (regexBudget) extracted.budget = regexBudget;
   }
 
-  // Carry over preferences and search context if current request is a follow-up
-  if (!extracted.budget && userPref?.budget) {
+  // Carry over preferences and search context only when staying in the same category
+  const prevCat = (userPref?.category || '').toLowerCase();
+  const currCat = (extracted.category || '').toLowerCase();
+  const isGenericCurrCat = !currCat || currCat === 'general' || currCat === 'electronics' || currCat === 'shopping';
+  const sameCategory = !prevCat || isGenericCurrCat || prevCat === currCat;
+
+  if (!extracted.budget && sameCategory && userPref?.budget) {
     extracted.budget = userPref.budget;
     console.log(`📌 [UserPreferences] Applied saved budget: ₹${extracted.budget}`);
   }
-  if (!extracted.brand && userPref?.favoriteBrand) {
+  if (!extracted.brand && sameCategory && userPref?.favoriteBrand) {
     extracted.brand = userPref.favoriteBrand;
     console.log(`📌 [UserPreferences] Applied saved brand preference: ${extracted.brand}`);
   }
@@ -267,6 +272,7 @@ IMPORTANT: Do NOT include any product cards, specifications, comparison tables, 
     query: extracted.searchQuery || userMessage,
     category: extracted.category,
     budget: extracted.budget,
+    brand: extracted.brand,
     limit: 5,
   });
 

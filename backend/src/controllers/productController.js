@@ -1,7 +1,7 @@
 const prisma = require('../config/db');
 const { generateContent } = require('../config/gemini');
 const { AGENT_PROMPTS } = require('../prompts/agentPrompts');
-const { generateCanonicalStoreUrl } = require('../utils/productUrls');
+const { resolveDirectStoreUrl } = require('../services/directLinkResolver');
 
 /**
  * POST /api/products/search
@@ -182,31 +182,19 @@ const getReviews = async (req, res, next) => {
  */
 const redirectStore = async (req, res, next) => {
   try {
-    const { store, title, url } = req.query;
-    if (!store && !title && url) {
+    const { store, title, url, format } = req.query;
+    if (!store && !title && typeof url === 'string' && /^https?:\/\//i.test(url)) {
+      if (format === 'json') return res.json({ success: true, url });
       return res.redirect(302, url);
     }
     const storeName = store || 'Amazon India';
-    const productTitle = title || 'laptop';
+    const productTitle = title || 'electronics';
 
-    // 1. Check if our canonical generator has a verified exact URL for this title and store
-    const exactUrl = generateCanonicalStoreUrl({ title: productTitle }, storeName);
-    if (exactUrl && !exactUrl.includes('/redirect') && !exactUrl.includes('/search') && !exactUrl.includes('duckduckgo') && !exactUrl.includes('/p/200000') && !exactUrl.includes('/p/490000000') && !exactUrl.includes('/p/801642')) {
-      return res.redirect(302, exactUrl);
+    const targetUrl = await resolveDirectStoreUrl({ title: productTitle }, storeName);
+    if (format === 'json') {
+      return res.json({ success: true, url: targetUrl });
     }
-
-    // 2. If no verified exact URL, use automated search-to-first-result (!ducky)
-    const lowerStore = storeName.toLowerCase();
-    let domain = 'amazon.in';
-    if (lowerStore.includes('flipkart')) domain = 'flipkart.com';
-    else if (lowerStore.includes('croma')) domain = 'croma.com';
-    else if (lowerStore.includes('reliance')) domain = 'reliancedigital.in';
-    else if (lowerStore.includes('vijay')) domain = 'vijaysales.com';
-    else if (lowerStore.includes('cliq')) domain = 'tatacliq.com';
-
-    const cleanTitle = productTitle.replace(/[^\w\s\-]/g, ' ').replace(/\s+/g, ' ').trim();
-    const luckySearchUrl = `https://duckduckgo.com/?q=${encodeURIComponent(`!ducky site:${domain} ${cleanTitle}`)}`;
-    return res.redirect(302, luckySearchUrl);
+    return res.redirect(302, targetUrl);
   } catch (error) {
     next(error);
   }

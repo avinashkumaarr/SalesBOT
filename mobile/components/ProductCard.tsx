@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { View, Text, TouchableOpacity, Linking, ScrollView } from 'react-native';
 import { Feather } from '@expo/vector-icons';
-import { getAmazonProductUrl, getFlipkartProductUrl, getStoreProductUrl } from '../utils/productUrls';
+import { getAmazonProductUrl, getFlipkartProductUrl, getStoreProductUrl, resolveStoreUrlAsync } from '../utils/productUrls';
 import PriceHistoryButton from './PriceHistoryButton';
 import CompareModal from './CompareModal';
 
@@ -148,7 +148,11 @@ export default function ProductCard({ product, index = 0, allProducts = [] }: Pr
           {stores.slice(0, 5).map((s: any, i: number) => (
             <TouchableOpacity
               key={i}
-              onPress={() => Linking.openURL(s.link).catch(() => {})}
+              onPress={() => {
+                resolveStoreUrlAsync(product, s)
+                  .then((target) => Linking.openURL(target).catch(() => {}))
+                  .catch(() => Linking.openURL(s.link).catch(() => {}));
+              }}
               activeOpacity={0.75}
               className={`flex-row items-center justify-between px-3.5 py-2.5 rounded-2xl border mb-2 ${
                 i === 0 ? 'bg-zinc-800 border-zinc-700' : 'bg-zinc-900 border-zinc-800'
@@ -230,7 +234,11 @@ export default function ProductCard({ product, index = 0, allProducts = [] }: Pr
         <View className="gap-3 pt-1">
           {/* Buy Now */}
           <TouchableOpacity
-            onPress={() => Linking.openURL(bestStore.link).catch(() => {})}
+            onPress={() => {
+              resolveStoreUrlAsync(product, bestStore)
+                .then((target) => Linking.openURL(target).catch(() => {}))
+                .catch(() => Linking.openURL(bestStore.link).catch(() => {}));
+            }}
             activeOpacity={0.8}
             className="bg-white rounded-full py-3.5 items-center justify-center"
             style={{
